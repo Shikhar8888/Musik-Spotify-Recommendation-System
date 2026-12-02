@@ -1,0 +1,17 @@
+import unittest
+from unittest.mock import patch, Mock
+from media import spotify_metadata, enrich_players, live_search
+
+class MediaTests(unittest.TestCase):
+    @patch("media.requests.get")
+    def test_cover_and_player(self, get):
+        get.return_value.json.return_value={"thumbnail_url":"https://i.scdn.co/image/example"}
+        result=enrich_players([{"id":"1234567890123456789012","album_cover":None}])[0]
+        self.assertEqual(result["album_cover"],"https://i.scdn.co/image/example")
+        self.assertEqual(result["embed_url"],"https://open.spotify.com/embed/track/1234567890123456789012")
+    @patch("media.requests.get")
+    def test_search(self,get):
+        get.return_value.json.return_value={"results":[{"trackName":"Song","artistName":"Artist","trackViewUrl":"https://music.apple.com/us/album/song/123?i=456"},{"trackViewUrl":"https://example.com/invalid"}]}
+        result=live_search("song")
+        self.assertEqual(len(result),1)
+        self.assertEqual(result[0]["embed_url"],"https://embed.music.apple.com/us/album/song/123?i=456")

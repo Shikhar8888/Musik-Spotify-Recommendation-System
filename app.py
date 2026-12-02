@@ -5,6 +5,7 @@ from urllib.parse import quote
 import requests
 from flask import Flask, render_template, request, jsonify
 from engine import Engine
+from media import enrich_players, live_search
 
 ROOT = Path(__file__).resolve().parent
 app = Flask(__name__)
@@ -55,7 +56,7 @@ class Spotify:
 spotify=Spotify()
 
 def search(q):
-    return spotify.enrich(engine.recommend(q)) if engine and q else []
+    return enrich_players(spotify.enrich(engine.recommend(q))) if engine and q else []
 
 @app.get('/')
 @app.post('/')
@@ -69,6 +70,16 @@ def recommend():
     if not q or len(q)>160: return jsonify(error='Enter a song or artist (1–160 characters).'),400
     if not engine: return jsonify(error=error),503
     return jsonify(query=q,songs=search(q))
+
+@app.get('/api/search')
+def direct_search():
+    q=request.args.get('q','').strip()
+    if not q or len(q)>160:
+        return jsonify(error='Enter a song or artist (1–160 characters).'),400
+    try:
+        return jsonify(query=q, songs=live_search(q), provider='iTunes / Apple Music')
+    except (requests.RequestException, ValueError, TypeError):
+        return jsonify(error='Live music search is temporarily unavailable. Try again or use Discover.'),502
 
 @app.get('/health')
 def health():

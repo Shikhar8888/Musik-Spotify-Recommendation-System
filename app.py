@@ -8,6 +8,9 @@ from engine import Engine
 from media import enrich_players, live_search, norm
 from indian import IndianCatalog
 from open_audio import recommend_open
+from recommender import Recommender
+from functools import lru_cache
+from media import spotify_metadata, alternate_cover
 from rapidfuzz import fuzz
 
 ROOT = Path(__file__).resolve().parent
@@ -25,6 +28,7 @@ except (OSError, ValueError) as exc:
 indian = IndianCatalog()
 if engine:
     engine.mark_indian_artists(indian.artist_index.keys())
+recommender=Recommender(engine) if engine else None
 
 class Spotify:
     def __init__(self):
@@ -73,21 +77,35 @@ class Spotify:
         return songs
 spotify=Spotify()
 
-def search(q, mode="auto"):
-    if not q:return []
-    songs = engine.recommend(q,indian_only=(mode=="indian")) if engine and mode!="open" else []
-    if not songs and mode=="open":
-        songs=recommend_open(q)
-        # Reuse a known Spotify recording only when title and credited artist match.
-        if engine:
-            from engine import key
-            for s in songs:
-                ids=engine.title_index.get(key(s["name"]),[])
-                matched=[i for i in ids if engine.artist_sets[i] & {key(a) for a in s["artists"]}]
-                if len(matched)==1:
-                    s["id"]=str(engine.df.iloc[matched[0]].id)
-    for song in songs:song.setdefault("source","Audio similarity")
-    return enrich_players(spotify.enrich(songs)) if songs else []
+def decorate(s):
+    s=dict(s);tid=s["id"]
+    valid=bool(re.fullmatch(r"[A-Za-z0-9]{22}",tid))
+    s.update(track_url="https://open.spotify.com/track/"+tid if valid else "https://open.spotify.com/search/"+quote(s["name"]+" "+" ".join(s["artists"]),safe=""),embed_url="https://open.spotify.com/embed/track/"+tid if valid else None,album_cover=None,artwork_endpoint="/api/artwork/"+tid if valid else None)
+    return s
+
+def page(q,mode="auto",limit=24,offset=0,seed=0,popular=.5):
+    if mode=="archive":mode="open"
+    if not q:return dict(songs=[],artists=[],more_from=[],choices=[],candidate_count=0,match=None,total=0,offset=0,next_offset=None)
+    if mode=="open":
+        all_songs=recommend_open(q)
+        songs=enrich_players(spotify.enrich(all_songs)) if all_songs else []
+        return dict(songs=songs,artists=[],more_from=[],choices=[],candidate_count=len(songs),match=None,total=len(songs),offset=0,next_offset=None)
+    if not recommender:return dict(songs=[],artists=[],more_from=[],choices=[],candidate_count=0,match=None,total=0,offset=0,next_offset=None)
+    data=recommender.recommend(q,mode,seed,popular)
+    total=len(data["songs"]);end=min(offset+limit,total)
+    return dict(data,songs=[decorate(s) for s in data["songs"][offset:end]],more_from=[decorate(s) for s in data["more_from"]],total=total,offset=offset,next_offset=end if end<total else None,seed=seed)
+
+@lru_cache(maxsize=512)
+def artwork(tid):
+    i=engine.track_index.get(tid) if engine else None
+    if i is None:return {}
+    row=engine.df.iloc[i]
+    return spotify_metadata(tid) or alternate_cover(dict(name=str(row["name"]),artists=row.artists))
+
+@app.get("/api/artwork/<tid>")
+def artwork_api(tid):
+    if not re.fullmatch(r"[A-Za-z0-9]{22}",tid):return jsonify({}),404
+    return jsonify(artwork(tid))
 
 def direct(q):
     try:
@@ -110,8 +128,11 @@ def direct(q):
 def home():
     q=(request.values.get('search_query') or '').strip()[:160]
     mode=request.values.get('mode','auto')
-    match=engine.match_info(q,mode=="indian") if engine and q and mode!="open" else None
-    return render_template('index.html',query=q,mode=mode,songs=search(q,mode),match=match,error=error,count=len(engine.df) if engine else 0,indian_count=len(indian.rows),feature_count=len(engine.features) if engine else 0)
+    if mode=="archive":mode="open"
+    seed=request.args.get("seed",0,type=int)
+    popular=max(0,min(1,request.args.get("popular",.5,type=float)))
+    data=page(q,mode,seed=seed,popular=popular)
+    return render_template('index.html',query=q,mode=mode,songs=data["songs"],match=data["match"],initial=data,error=error,count=len(engine.df) if engine else 0,indian_count=len(indian.rows),feature_count=len(engine.features) if engine else 0)
 
 @app.get('/api/recommend')
 def recommend():
@@ -119,7 +140,11 @@ def recommend():
     if not q or len(q)>160: return jsonify(error='Enter a song or artist (1–160 characters).'),400
     if not engine: return jsonify(error=error),503
     mode=request.args.get('mode','auto')
-    return jsonify(query=q,match=engine.match_info(q,mode=='indian') if mode!='open' else None,songs=search(q,mode))
+    limit=max(1,min(100,request.args.get("limit",24,type=int)))
+    offset=max(0,min(100,request.args.get("offset",0,type=int)))
+    seed=request.args.get("seed",0,type=int)
+    popular=max(0,min(1,request.args.get("popular",.5,type=float)))
+    return jsonify(query=q,**page(q,mode,limit,offset,seed,popular))
 
 @app.get('/api/suggest')
 def suggest():

@@ -14,3 +14,10 @@ class OpenAudioTests(unittest.TestCase):
         a={"id":"770cc467-8dde-4d22-bc4c-a42f91e","title":"Song","artist-credit":[{"name":"Artist"}]}
         self.assertEqual(choose_seeds("Song — Artist",[a])[0]["name"],"Song")
         self.assertEqual(choose_seeds("Song — Other",[a]),[])
+
+    def test_offline_match(self):
+        from open_audio import local_seeds
+        rows=[dict(mbid="a",name="Same",artists=["A"],features=[120,.9,.8,.1,.2,.3,3]),dict(mbid="b",name="Same",artists=["B"],features=[122,.8,.7,.2,.3,.4,4])]
+        self.assertEqual(local_seeds("Same",rows),[])
+        self.assertEqual(local_seeds("Same — B",rows)[0]["mbid"],"b")
+        self.assertEqual(local_seeds("artist:A",rows)[0]["mbid"],"a")

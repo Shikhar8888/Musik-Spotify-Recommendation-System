@@ -5,6 +5,7 @@ extractors are not treated as interchangeable.
 """
 import json, logging, math, os, re, time, uuid
 from collections import OrderedDict
+from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Lock, Semaphore
@@ -155,6 +156,7 @@ def rank(seeds,candidates,n=5,allowed_artists=None):
         if len(result)>=n:break
     return result
 
+@lru_cache(maxsize=1)
 def load_local():
     rows=[]
     if not LOCAL.is_file():return rows
@@ -163,12 +165,27 @@ def load_local():
             if len(rows)>=MAX_LOCAL:break
             try:
                 r=json.loads(line);v=r["features"]
-                if not valid_id(r["mbid"]) or not r["name"] or not r["artists"] or len(v)!=7:continue
+                if not valid_id(r["mbid"]) or not isinstance(r["name"],str) or not r["name"] or not isinstance(r["artists"],list) or not r["artists"] or not all(isinstance(a,str) and a for a in r["artists"]) or len(v)!=7:continue
                 if not all(isinstance(x,(float,int)) and math.isfinite(x) for x in v):continue
                 if not 20<=v[0]<=350 or not all(0<=x<=1 for x in v[1:6]) or not 0<=v[6]<=30:continue
                 rows.append(r)
             except (ValueError,KeyError,TypeError):continue
     return rows
+
+def local_seeds(query,rows):
+    q=query.strip();force_artist=q.startswith("artist:");force_song=q.startswith("song:")
+    if force_artist or force_song:q=q.split(":",1)[1].strip()
+    parts=re.split(r"\s+(?:—|–|-|by)\s+",q,maxsplit=1)
+    target=key(q);songs=[];artists=[]
+    for row in rows:
+        name=key(row["name"]);people={key(a) for a in row["artists"]}
+        if len(parts)==2:
+            if key(parts[0])==name and key(parts[1]) in people:songs.append(row)
+        elif not force_song and target in people:artists.append(row)
+        elif not force_artist and target==name:songs.append(row)
+    if artists:return artists[:4]
+    if len({tuple(sorted(key(a) for a in row["artists"])) for row in songs})>1:return []
+    return songs[:3]
 
 def recommend_open(query,allowed_artists=None):
     if not query or query.startswith("track:"):return []
@@ -178,16 +195,22 @@ def recommend_open(query,allowed_artists=None):
         if cached and time.monotonic()-cached[0]<900:return [dict(x) for x in cached[1]]
     if not GATE.acquire(blocking=False):return []
     try:
-        identities=choose_seeds(query,mb_search(query))
-        if not identities:return []
-        ids=[x["mbid"] for x in identities]
-        seeds=fetch_features(ids,{x["mbid"]:x for x in identities})
         local=load_local()
-        for r in local:
-            if r["mbid"] in ids and r["mbid"] not in seeds:seeds[r["mbid"]]=r
+        seeds={r["mbid"]:r for r in local_seeds(query,local)}
+        if not seeds:
+            identities=choose_seeds(query,mb_search(query))
+            if not identities:return []
+            ids=[x["mbid"] for x in identities]
+            for r in local:
+                if r["mbid"] in ids:seeds[r["mbid"]]=r
+            try:seeds.update(fetch_features(ids,{x["mbid"]:x for x in identities}))
+            except (requests.RequestException,ValueError,TypeError,KeyError):pass
         if not seeds:return []
+        ids=list(seeds)
         # Remote nearest-neighbour indices may be offline; local index remains usable.
         candidate_ids=[]
+        local_results=rank(list(seeds.values()),local,allowed_artists=allowed_artists)
+        if len(local_results)>=5:return local_results
         with ThreadPoolExecutor(max_workers=3) as pool:
             futures=[pool.submit(neighbours,list(seeds),metric) for metric in ("moods","bpm","mfccs")]
             for future in futures:

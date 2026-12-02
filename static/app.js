@@ -18,7 +18,7 @@ liveButton.addEventListener('click',async()=>{
     if(!data.songs.length){liveResults.append(node('p','No songs found. Try another title or artist.','notice'));return}
     const grid=node('div',null,'grid live-grid');
     for(const song of data.songs){
-      const card=node('article',null,'track');const body=node('div',null,'trackbody');
+      const card=node('article',null,'track');const body=node('div',null,'trackbody');const cover=node('div',null,'cover');if(song.album_cover){const img=document.createElement('img');img.src=song.album_cover;img.alt='Album artwork for '+song.name;img.loading='lazy';img.addEventListener('error',()=>cover.replaceChildren(node('span','♫')));cover.append(img)}else{cover.append(node('span','♫'))}card.append(cover);
       body.append(node('h3',song.name),node('p',song.artist),node('p',song.album));
       const b=node('button','▶ Play preview','preview-toggle');b.type='button';b.dataset.label=b.textContent;b.setAttribute('aria-expanded','false');
       const p=node('div',null,'player');p.hidden=true;b.addEventListener('click',()=>player(b,song.embed_url,'Apple Music track player'));

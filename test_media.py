@@ -15,3 +15,10 @@ class MediaTests(unittest.TestCase):
         result=live_search("song")
         self.assertEqual(len(result),1)
         self.assertEqual(result[0]["embed_url"],"https://embed.music.apple.com/us/album/song/123?i=456")
+
+    @patch("media.requests.get")
+    def test_alternate_cover(self,get):
+        from media import alternate_cover
+        get.return_value.json.return_value={"results":[{"trackName":"Todo De Ti","artistName":"Rauw Alejandro","artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/example.jpg","trackViewUrl":"https://music.apple.com/us/album/example/123?i=456"}]}
+        self.assertTrue(alternate_cover({"name":"Todo De Ti","artists":["Rauw Alejandro"]})["album_cover"].endswith(".jpg"))
+        self.assertEqual(alternate_cover({"name":"Unrelated song","artists":["Different artist"]}),{})

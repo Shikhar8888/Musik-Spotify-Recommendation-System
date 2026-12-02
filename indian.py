@@ -23,7 +23,7 @@ def download_catalog():
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             def rows(folder):
                 for info in z.infolist():
-                    if "/data/raw/"+folder+"/" not in info.filename or not info.filename.lower().endswith(".csv"): continue
+                    if not any("/data/raw/"+name+"/" in info.filename for name in (folder,folder+" data")) or not info.filename.lower().endswith(".csv"): continue
                     if info.file_size>40*1024*1024: continue
                     with z.open(info) as raw:
                         yield from csv.DictReader(io.TextIOWrapper(raw,encoding="utf-8-sig",errors="replace"))
@@ -31,18 +31,21 @@ def download_catalog():
             seen=set(); records=[]
             for r in rows("songs"):
                 title=(r.get("song_title") or "").strip()
-                singers=(r.get("singers") or "").strip()
+                singers=(r.get("song_singers") or r.get("singers") or "").strip()
                 if not title or not singers: continue
                 a=albums.get(r.get("album_uuid"),{})
                 album=(a.get("album_title") or "").strip()
                 key=(title.casefold(),singers.casefold(),album.casefold())
                 if key in seen: continue
                 seen.add(key)
-                records.append(dict(name=title,artists=singers,album=album,year=a.get("album_year") or "",composer=a.get("music_director") or ""))
+                records.append(dict(name=title,artists=singers,album=album,year=a.get("album_year") or "",composer=a.get("album_music_director") or a.get("music_director") or ""))
             if len(records)<1000: raise ValueError("Unexpected metadata schema or incomplete catalog")
             tmp=DEST.with_suffix(".tmp")
             with tmp.open("w",encoding="utf-8",newline="") as out:
                 w=csv.DictWriter(out,fieldnames=["name","artists","album","year","composer"]);w.writeheader();w.writerows(records)
+            for info in z.infolist():
+                if info.filename.count("/")==1 and info.filename.endswith("/LICENSE"):
+                    (ROOT/"indian_catalog.LICENSE").write_bytes(z.read(info));break
             tmp.replace(DEST)
             print("Indian metadata records:",len(records))
     except (requests.RequestException, OSError, ValueError, zipfile.BadZipFile) as exc:

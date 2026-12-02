@@ -16,7 +16,7 @@ class Recommender:
         def scalar(k):
             v=r.get(k)
             return None if v is None or str(v)=="nan" else v.item() if hasattr(v,"item") else v
-        return dict(id=str(r.id),name=str(r["name"]),artists=r.artists,energy=float(r.energy),danceability=float(r.danceability),valence=float(r.valence),tempo=round(float(r.tempo),1),year=scalar("year"),key=scalar("key"),explicit=bool(r.explicit),popularity=float(r.popularity),genres=sorted(e.genre_sets[i]),region="Indian catalog" if e.indian_mask[i] else "Other / unknown",variant=variant(r["name"]),source="Audio profile")
+        return dict(id=str(r.id),name=str(r["name"]),artists=r.artists,energy=float(r.energy),danceability=float(r.danceability),valence=float(r.valence),acousticness=float(r.acousticness),speechiness=float(r.speechiness),instrumentalness=float(r.instrumentalness),tempo=round(float(r.tempo),1),year=scalar("year"),key=scalar("key"),explicit=bool(r.explicit),popularity=float(r.popularity),genres=sorted(e.genre_sets[i]),region="Indian catalog" if e.indian_mask[i] else "Other / unknown",variant=variant(r["name"]),source="Audio profile")
     def recommend(self,q,mode="auto",seed=0,popular=.5):
         e=self.engine;cachekey=(q,mode,int(seed),round(popular,2))
         with self.lock:
@@ -44,6 +44,11 @@ class Recommender:
             seen.add(stem);more.append(self.record(i))
             if len(more)>=8:break
         match=e.match_info(("artist:"+next(iter(people))) if kind=="artist" else "track:"+str(e.df.iloc[ids[0]].id),mode=="indian")
+        if match:
+            row=e.df.iloc[e.track_index[match["id"]]]
+            for field in ("acousticness","speechiness","instrumentalness"):
+                match[field]=float(np.median(e.df.iloc[ids][field])) if kind=="artist" else float(row[field])
+            match["key"]=None if kind=="artist" else int(row["key"]) if "key" in row and np.isfinite(row["key"]) else None
         if match and kind=="artist":
             match.update(energy=float(p["median"][1]),danceability=float(p["median"][0]),valence=float(p["median"][2]),tempo=round(float(p["median"][3])*200,1),representative="Median of all indexed tracks")
         out=dict(songs=songs,artists=artists,more_from=more,choices=[],candidate_count=len(source),eligible_count=len(ordered),source_counts=dict(Counter(tag for tags in source.values() for tag in tags)),match=match)

@@ -1,0 +1,5 @@
+/* The Listening Room — design tokens */
+@property --mood-h {syntax:'<number>';inherits:true;initial-value:140}
+@property --mood-c {syntax:'<number>';inherits:true;initial-value:.09}
+:root{--bg-0:#101813;--bg-1:#1b2920;--bg-2:#26362b;--ink-1:#f3f6ef;--ink-2:#b1c0b4;--ink-3:#a0b2a3;--accent:#c9fa72;--match-high:#c9fa72;--match-mid:#f6cf81;--match-wild:#c7b6ef;--mood-h:140;--mood-c:.09;--mood:oklch(.68 var(--mood-c) var(--mood-h));--mood-soft:oklch(.29 calc(var(--mood-c)*.55) var(--mood-h));--beat:.6s;--spin:1.82s;--pulse-scale:1.02;--ease-out:cubic-bezier(.2,.8,.2,1);--fast:120ms;--normal:220ms;--slow:420ms;--surface-radius:20px;--card-radius:12px;--chip-radius:999px;--display:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;transition:--mood-h .65s,--mood-c .65s}
+body.light{--bg-0:#f5f2e8;--bg-1:#fffdf6;--bg-2:#e9e4d7;--ink-1:#243024;--ink-2:#4d5b4d;--ink-3:#586759;--mood-soft:oklch(.91 calc(var(--mood-c)*.25) var(--mood-h));--match-high:#c9fa72}

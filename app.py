@@ -149,7 +149,14 @@ def recommend():
 @app.get('/api/suggest')
 def suggest():
     q=request.args.get('q','').strip()[:160]
-    return jsonify(items=engine.suggestions(q,request.args.get('mode')=='indian') if engine and request.args.get('mode')!='open' else [])
+    items=engine.suggestions(q,request.args.get('mode')=='indian') if engine and request.args.get('mode') not in ('open','archive') else []
+    for item in items:
+        ids=engine.artist_index.get(item["query"][7:].casefold(),[]) if item["kind"]=="artist" else [engine.track_index.get(item["query"][6:])]
+        ids=[i for i in ids if i is not None]
+        if ids:
+            i=max(ids,key=lambda i:engine.popularity[i]);r=engine.df.iloc[i]
+            item.update(energy=float(r.energy),genre=next(iter(sorted(engine.genre_sets[i])),""),artwork_endpoint="/api/artwork/"+str(r.id))
+    return jsonify(items=items)
 
 @app.get('/api/search')
 def direct_search():

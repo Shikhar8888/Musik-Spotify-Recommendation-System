@@ -13,9 +13,12 @@ class AppTests(unittest.TestCase):
         response=self.client.get('/')
         self.assertIn(b'Musik',response.data)
         self.assertIn(b'player-dock',response.data)
+        self.assertIn(b'crate-dialog',response.data)
+        self.assertIn(b'mode-segments',response.data)
+        self.assertEqual(self.client.get('/static/js/theme-mood.js').status_code,200)
         self.assertIn(b'suggestions',response.data)
-        self.assertIn(b'style.css?v=9',response.data)
-        self.assertEqual(self.client.get('/static/app.js?v=9').status_code,200)
+        self.assertIn(b'style.css?v=10',response.data)
+        self.assertEqual(self.client.get('/static/app.js?v=10').status_code,200)
     @patch('app.enrich_players', side_effect=lambda songs:songs)
     def test_queries(self, mocked):
         for q in ['The Weeknd','Taylor Swift','Blinding Lights','Gen Hoshino']:

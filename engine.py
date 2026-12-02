@@ -1,4 +1,6 @@
 import ast
+import os
+from pathlib import Path
 import numpy as np
 import pandas as pd
 from rapidfuzz import process, fuzz
@@ -19,6 +21,15 @@ class Engine:
     def __init__(self, path):
         df = pd.read_csv(path, low_memory=False).rename(columns={"track_id":"id", "track_name":"name"})
         self.features = [f for f in FEATURES if f != "year" or "year" in df.columns]
+        # Optional rights-cleared feature CSVs; reject incomplete rows rather than invent features.
+        extras = []
+        folder = Path(os.getenv("EXTRA_DATA_DIR", str(Path(path).parent / "extra_data")))
+        for file in sorted(folder.glob("*.csv")):
+            candidate = pd.read_csv(file, low_memory=False).rename(columns={"track_id":"id","track_name":"name"})
+            if set(self.features + ["name","artists","id"]).issubset(candidate.columns):
+                extras.append(candidate)
+        if extras:
+            df = pd.concat([df, *extras], ignore_index=True)
         missing = set(self.features + ['name','artists','id']) - set(df.columns)
         if missing: raise ValueError('Missing columns: ' + ', '.join(sorted(missing)))
         df["explicit"] = df["explicit"].map(lambda x: {"true":1,"false":0}.get(str(x).lower(), x))

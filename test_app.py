@@ -1,5 +1,6 @@
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from app import app, engine
 @unittest.skipUnless(Path(__file__).with_name("data.csv").exists(), "Catalog not downloaded")
 class AppTests(unittest.TestCase):
@@ -10,7 +11,8 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.client.get('/health').get_json()['tracks'], 89740)
     def test_home(self):
         self.assertIn(b'Musik', self.client.get('/').data)
-    def test_queries(self):
+    @patch('app.enrich_players', side_effect=lambda songs:songs)
+    def test_queries(self, mocked):
         for q in ['The Weeknd','Taylor Swift','Blinding Lights','Gen Hoshino']:
             r=self.client.get('/api/recommend',query_string={'q':q})
             self.assertEqual(r.status_code,200)

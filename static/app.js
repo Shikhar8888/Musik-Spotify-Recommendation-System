@@ -1,30 +1,15 @@
-const theme=document.getElementById('theme');try{document.body.classList.toggle('light',localStorage.getItem('musik-theme')==='light')}catch{}theme.addEventListener('click',()=>{const light=document.body.classList.toggle('light');try{localStorage.setItem('musik-theme',light?'light':'dark')}catch{}});const form=document.getElementById('search');form.addEventListener('submit',()=>{document.getElementById('submit').textContent='Discovering…';document.getElementById('submit').disabled=true});document.getElementById('refresh')?.addEventListener('click',()=>location.reload());window.addEventListener('pageshow',()=>{const b=document.getElementById('submit');b.disabled=false;b.textContent='Discover ↗'});document.querySelectorAll('.cover img').forEach(img=>img.addEventListener('error',()=>{const span=document.createElement('span');span.textContent='♫';img.replaceWith(span)}));document.addEventListener('play',e=>{if(e.target.tagName==='AUDIO')document.querySelectorAll('audio').forEach(a=>{if(a!==e.target)a.pause()})},true);
-const liveButton=document.getElementById('live-search'), liveResults=document.getElementById('live-results'), queryInput=document.getElementById('query');
-function player(button, url, title) {
-  const box=button.nextElementSibling;
-  const open=box.hidden;
-  document.querySelectorAll('.player').forEach(p=>{p.replaceChildren();p.hidden=true;const b=p.previousElementSibling;if(b){b.setAttribute('aria-expanded','false');b.textContent=b.dataset.label||'▶ Play preview'}});
-  if(!open)return;
-  const frame=document.createElement('iframe');frame.src=url;frame.title=title;frame.width='100%';frame.height=url.includes('spotify.com')?'152':'175';frame.loading='lazy';frame.allow='autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';frame.setAttribute('allowfullscreen','');frame.style.border='0';box.append(frame);box.hidden=false;button.setAttribute('aria-expanded','true');button.textContent='Close player';
-}
-document.querySelectorAll('.preview-toggle').forEach(b=>{b.dataset.label=b.textContent;b.addEventListener('click',()=>player(b,b.dataset.embed,'Spotify track player'))});
-function node(tag, value, cls){const e=document.createElement(tag);if(value)e.textContent=value;if(cls)e.className=cls;return e}
-liveButton.addEventListener('click',async()=>{
-  const q=queryInput.value.trim();if(!q){queryInput.reportValidity();return}
-  liveResults.hidden=false;liveResults.replaceChildren(node('h2','Live catalog search'),node('p','Searching music catalog…','notice'));liveButton.disabled=true;
-  try{
-    const response=await fetch('/api/search?q='+encodeURIComponent(q));const data=await response.json();if(!response.ok)throw new Error(data.error||'Search unavailable');
-    liveResults.replaceChildren(node('h2','Live results for '+q),node('p','Live catalog · iTunes / Apple Music. These are search results, not ML recommendations.','hint'));
-    if(!data.songs.length){liveResults.append(node('p','No songs found. Try another title or artist.','notice'));return}
-    const grid=node('div',null,'grid live-grid');
-    for(const song of data.songs){
-      const card=node('article',null,'track');const body=node('div',null,'trackbody');const cover=node('div',null,'cover');if(song.album_cover){const img=document.createElement('img');img.src=song.album_cover;img.alt='Album artwork for '+song.name;img.loading='lazy';img.addEventListener('error',()=>cover.replaceChildren(node('span','♫')));cover.append(img)}else{cover.append(node('span','♫'))}card.append(cover);
-      body.append(node('h3',song.name),node('p',song.artist),node('p',song.album));
-      const b=node('button','▶ Play preview','preview-toggle');b.type='button';b.dataset.label=b.textContent;b.setAttribute('aria-expanded','false');
-      const p=node('div',null,'player');p.hidden=true;b.addEventListener('click',()=>player(b,song.embed_url,'Apple Music track player'));
-      const a=node('a','Open in Apple Music ↗','listen');a.href=song.url;a.target='_blank';a.rel='noopener noreferrer';body.append(b,p,a);card.append(body);grid.append(card);
-    }
-    liveResults.append(grid);
-  }catch(err){liveResults.replaceChildren(node('h2','Live catalog search'),node('p',err.message||'Search unavailable','notice'))}
-  finally{liveButton.disabled=false}
-});
+const $=id=>document.getElementById(id);const q=$('query'),mode=$('mode'),form=$('search'),live=$('live-search'),results=$('live-results');
+try{document.body.classList.toggle('light',localStorage.getItem('musik-theme')==='light')}catch{}
+$('theme').addEventListener('click',()=>{const light=document.body.classList.toggle('light');try{localStorage.setItem('musik-theme',light?'light':'dark')}catch{}});
+form.addEventListener('submit',()=>{$('submit').textContent='Discovering…';$('submit').disabled=true;document.body.classList.add('loading')});
+window.addEventListener('pageshow',()=>{$('submit').disabled=false;$('submit').textContent='✧ Discover';document.body.classList.remove('loading')});
+document.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{q.value=b.dataset.query;mode.value=b.dataset.mode;q.focus()}));
+$('refresh')?.addEventListener('click',()=>location.reload());
+function el(tag,txt,cls){const e=document.createElement(tag);if(txt)e.textContent=txt;if(cls)e.className=cls;return e}
+function imageFallback(img){const fail=()=>{if(img.isConnected)img.replaceWith(el('span','♫'))};img.addEventListener('error',fail);if(img.complete&&!img.naturalWidth)fail()}
+document.querySelectorAll('.cover img').forEach(imageFallback);
+function player(b,url){if(!/^https:\/\/open\.spotify\.com\/embed\/track\/[A-Za-z0-9]{22}$/.test(url))return;const box=b.nextElementSibling,open=box.hidden;document.querySelectorAll('.player').forEach(p=>{p.replaceChildren();p.hidden=true;const btn=p.previousElementSibling;btn.textContent='▶ Play / preview';btn.setAttribute('aria-expanded','false')});if(!open)return;const frame=el('iframe');frame.src=url;frame.title='Spotify player';frame.width='100%';frame.height='152';frame.allow='autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';frame.loading='lazy';box.append(frame);box.hidden=false;b.textContent='Close player';b.setAttribute('aria-expanded','true')}
+document.querySelectorAll('.preview-toggle').forEach(b=>b.addEventListener('click',()=>player(b,b.dataset.embed)));
+function renderTrack(s,i){const card=el('article',null,'track');card.style.setProperty('--i',i);const cover=el('div',null,'cover');if(s.album_cover){const img=el('img');img.src=s.album_cover;img.alt='Artwork for '+s.name;img.loading='lazy';cover.append(img);imageFallback(img)}else cover.append(el('span','♫'));const body=el('div',null,'trackbody');body.append(el('small',s.source,'source'),el('h3',s.name),el('p',(s.artists||[]).join(', ')));if(s.album)body.append(el('p',s.album,'album'));if(s.artwork_source)body.append(el('small','Artwork: '+s.artwork_source));if(s.embed_url){const b=el('button','▶ Play / preview','preview-toggle');b.type='button';b.setAttribute('aria-expanded','false');const p=el('div',null,'player');p.hidden=true;b.addEventListener('click',()=>player(b,s.embed_url));body.append(b,p)}const a=el('a','Open in Spotify ↗','listen');a.href=s.track_url;a.target='_blank';a.rel='noopener noreferrer';body.append(a);card.append(cover,body);return card}
+async function lookup(){const query=q.value.trim();if(!query){q.reportValidity();return}live.disabled=true;results.hidden=false;results.replaceChildren(el('h2','Searching the catalog…'));const skeleton=el('div',null,'grid');for(let i=0;i<5;i++)skeleton.append(el('div',null,'skeleton'));results.append(skeleton);results.scrollIntoView({behavior:'smooth',block:'start'});try{const response=await fetch('/api/search?q='+encodeURIComponent(query));const data=await response.json();if(!response.ok)throw Error(data.error||'Search unavailable');results.replaceChildren(el('h2','Live results for '+query),el('p','Catalog results · Playback on Spotify','hint'));if(!data.songs.length){results.append(el('p','No matches found. Try a different spelling.','notice'));return}const grid=el('div',null,'grid');data.songs.forEach((s,i)=>grid.append(renderTrack(s,i)));results.append(grid)}catch(e){results.replaceChildren(el('h2','Search unavailable'),el('p',e.message,'notice'))}finally{live.disabled=false}}
+live.addEventListener('click',lookup);$('try-live')?.addEventListener('click',lookup);

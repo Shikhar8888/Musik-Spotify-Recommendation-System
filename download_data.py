@@ -32,3 +32,5 @@ def download():
 
 if __name__ == "__main__":
     download()
+    from indian import download_catalog
+    download_catalog()

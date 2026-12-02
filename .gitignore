@@ -5,3 +5,6 @@ __pycache__/
 .pytest_cache/
 data.csv
 data.tmp
+
+indian_catalog.csv
+indian_catalog.tmp

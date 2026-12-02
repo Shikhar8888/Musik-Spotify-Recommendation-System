@@ -5,7 +5,9 @@ from urllib.parse import quote
 import requests
 from flask import Flask, render_template, request, jsonify
 from engine import Engine
-from media import enrich_players, live_search
+from media import enrich_players, live_search, norm
+from indian import IndianCatalog
+from rapidfuzz import fuzz
 
 ROOT = Path(__file__).resolve().parent
 app = Flask(__name__)
@@ -19,6 +21,8 @@ except (OSError, ValueError) as exc:
     error = 'Music catalog is unavailable. Add data.csv and restart the service.'
     app.logger.warning('Catalog initialization failed: %s', exc)
 
+indian = IndianCatalog()
+
 class Spotify:
     def __init__(self):
         self.token = None; self.expires = 0; self.lock = Lock(); self.cache = {}
@@ -30,6 +34,14 @@ class Spotify:
             r = requests.post('https://accounts.spotify.com/api/token', auth=(cid,secret), data={'grant_type':'client_credentials'}, timeout=4)
             r.raise_for_status(); data=r.json(); self.token=data['access_token']; self.expires=time.monotonic()+max(0,data['expires_in']-60)
             return self.token
+    def resolve(self, name, artists, token):
+        if not token or not artists: return None
+        r=requests.get("https://api.spotify.com/v1/search",headers={"Authorization":"Bearer "+token},params={"q":name+" "+artists[0],"type":"track","market":"IN","limit":5},timeout=4)
+        if not r.ok:return None
+        for t in r.json().get("tracks",{}).get("items",[]):
+            if fuzz.ratio(norm(name),norm(t.get("name","")))>=90 and any(fuzz.ratio(norm(a),norm(b.get("name","")))>=85 for a in artists for b in t.get("artists",[])):
+                if re.fullmatch(r"[A-Za-z0-9]{22}",t.get("id","")):return t
+        return None
     def enrich(self, songs):
         for s in songs:
             valid = re.fullmatch(r'[A-Za-z0-9]{22}',s['id'])
@@ -38,7 +50,10 @@ class Spotify:
             token=self.access()
             if not token: return songs
             for s in songs:
-                if not re.fullmatch(r'[A-Za-z0-9]{22}',s['id']): continue
+                if not re.fullmatch(r'[A-Za-z0-9]{22}',s['id']):
+                    found=self.resolve(s['name'],s['artists'],token)
+                    if not found:continue
+                    s['id']=found['id'];s['track_url']='https://open.spotify.com/track/'+s['id']
                 cached=self.cache.get(s['id'])
                 if cached and cached[0]>time.monotonic(): s.update(cached[1]); continue
                 r=requests.get('https://api.spotify.com/v1/tracks/'+s['id'],headers={'Authorization':'Bearer '+token},timeout=3)
@@ -55,21 +70,42 @@ class Spotify:
         return songs
 spotify=Spotify()
 
-def search(q):
-    return enrich_players(spotify.enrich(engine.recommend(q))) if engine and q else []
+def search(q, mode="auto"):
+    if not q:return []
+    songs = indian.recommend(q) if mode=="indian" else (engine.recommend(q) if engine else [])
+    if not songs and mode!="indian":songs=indian.recommend(q)
+    for song in songs:song.setdefault("source","Audio similarity")
+    return enrich_players(spotify.enrich(songs)) if songs else []
+
+def direct(q):
+    try:
+        token=spotify.access()
+        if token:
+            r=requests.get("https://api.spotify.com/v1/search",headers={"Authorization":"Bearer "+token},params={"q":q,"type":"track","market":"IN","limit":10},timeout=5)
+            if r.ok:
+                out=[]
+                for t in r.json().get("tracks",{}).get("items",[]):
+                    tid=t.get("id","")
+                    if not re.fullmatch(r"[A-Za-z0-9]{22}",tid):continue
+                    images=t.get("album",{}).get("images",[])
+                    out.append(dict(name=t["name"],artists=[a["name"] for a in t["artists"]],album=t.get("album",{}).get("name",""),album_cover=images[0]["url"] if images else None,track_url="https://open.spotify.com/track/"+tid,embed_url="https://open.spotify.com/embed/track/"+tid,source="Spotify catalog"))
+                if out:return out
+    except (requests.RequestException,ValueError,KeyError,TypeError):pass
+    return live_search(q)
 
 @app.get('/')
 @app.post('/')
 def home():
     q=(request.values.get('search_query') or '').strip()[:160]
-    return render_template('index.html',query=q,songs=search(q),error=error,count=len(engine.df) if engine else 0,feature_count=len(engine.features) if engine else 0)
+    mode=request.values.get('mode','auto')
+    return render_template('index.html',query=q,mode=mode,songs=search(q,mode),error=error,count=len(engine.df) if engine else 0,indian_count=len(indian.rows),feature_count=len(engine.features) if engine else 0)
 
 @app.get('/api/recommend')
 def recommend():
     q=request.args.get('q','').strip()
     if not q or len(q)>160: return jsonify(error='Enter a song or artist (1–160 characters).'),400
     if not engine: return jsonify(error=error),503
-    return jsonify(query=q,songs=search(q))
+    return jsonify(query=q,songs=search(q,request.args.get('mode','auto')))
 
 @app.get('/api/search')
 def direct_search():
@@ -77,13 +113,13 @@ def direct_search():
     if not q or len(q)>160:
         return jsonify(error='Enter a song or artist (1–160 characters).'),400
     try:
-        return jsonify(query=q, songs=live_search(q), provider='iTunes / Apple Music')
+        return jsonify(query=q, songs=direct(q), provider='Spotify playback')
     except (requests.RequestException, ValueError, TypeError):
         return jsonify(error='Live music search is temporarily unavailable. Try again or use Discover.'),502
 
 @app.get('/health')
 def health():
-    return jsonify(status='ready' if engine else 'catalog_missing',tracks=len(engine.df) if engine else 0),200 if engine else 503
+    return jsonify(status='ready' if engine else 'catalog_missing',tracks=len(engine.df) if engine else 0,indian_records=len(indian.rows)),200 if engine else 503
 
 if __name__=='__main__':
     app.run(host='0.0.0.0',port=int(os.getenv('PORT','8000')))

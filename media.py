@@ -41,7 +41,7 @@ def alternate_cover(song):
     if not name or not artists:
         return {}
     try:
-        r = requests.get("https://itunes.apple.com/search", params={"term":name+" "+artists[0],"media":"music","entity":"song","country":"US","limit":12}, timeout=4)
+        r = requests.get("https://itunes.apple.com/search", params={"term":name+" "+artists[0],"media":"music","entity":"song","country":"IN","limit":12}, timeout=4)
         r.raise_for_status()
         best = None
         for item in r.json().get("results", []):
@@ -65,21 +65,26 @@ def enrich_players(songs):
             song["embed_url"] = "https://open.spotify.com/embed/track/" + track_id
             if not song.get("album_cover"):
                 song.update(spotify_metadata(track_id))
-            if not song.get("album_cover"):
-                song.update(alternate_cover(song))
+        if not song.get("album_cover"):
+            song.update(alternate_cover(song))
         return song
     with ThreadPoolExecutor(max_workers=5) as pool:
         return list(pool.map(one, songs))
 
 def live_search(query):
-    """Search the public iTunes catalog; use official Apple Music embeds, not raw audio files."""
-    r = requests.get("https://itunes.apple.com/search", params={"term":query,"media":"music","entity":"song","country":"US","limit":10}, timeout=7)
-    r.raise_for_status()
-    out = []
-    for item in r.json().get("results", []):
-        url = item.get("trackViewUrl", "")
-        parsed = urlparse(url)
-        if parsed.scheme != "https" or parsed.hostname != "music.apple.com" or not parsed.path.startswith("/us/album/"):
-            continue
-        out.append({"name":str(item.get("trackName","Unknown track")), "artist":str(item.get("artistName","Unknown artist")), "album":str(item.get("collectionName","")), "album_cover":apple_cover(item), "url":url, "embed_url":"https://embed.music.apple.com"+parsed.path+("?"+parsed.query if parsed.query else "")})
-    return out
+    """Independent live metadata lookup; all playback links target Spotify."""
+    from urllib.parse import quote
+    out=[]
+    seen=set()
+    for market in ("IN","US"):
+        r=requests.get("https://itunes.apple.com/search",params={"term":query,"media":"music","entity":"song","country":market,"limit":12},timeout=5)
+        r.raise_for_status()
+        for item in r.json().get("results",[]):
+            name=str(item.get("trackName","")).strip(); artist=str(item.get("artistName","")).strip()
+            if not name or not artist:continue
+            key=(norm(name),norm(artist))
+            if key in seen:continue
+            seen.add(key)
+            out.append(dict(name=name,artists=[artist],album=str(item.get("collectionName","")),album_cover=apple_cover(item),artwork_source="Apple Music" if apple_cover(item) else None,artwork_link=item.get("trackViewUrl",""),track_url="https://open.spotify.com/search/"+quote(name+" "+artist,safe=""),embed_url=None,source="Live catalog"))
+        if len(out)>=8:break
+    return out[:12]

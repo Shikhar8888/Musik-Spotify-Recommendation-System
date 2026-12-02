@@ -14,7 +14,8 @@ class MediaTests(unittest.TestCase):
         get.return_value.json.return_value={"results":[{"trackName":"Song","artistName":"Artist","trackViewUrl":"https://music.apple.com/us/album/song/123?i=456"},{"trackViewUrl":"https://example.com/invalid"}]}
         result=live_search("song")
         self.assertEqual(len(result),1)
-        self.assertEqual(result[0]["embed_url"],"https://embed.music.apple.com/us/album/song/123?i=456")
+        self.assertIsNone(result[0]["embed_url"])
+        self.assertTrue(result[0]["track_url"].startswith("https://open.spotify.com/search/"))
 
     @patch("media.requests.get")
     def test_alternate_cover(self,get):

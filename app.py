@@ -7,6 +7,7 @@ from flask import Flask, render_template, request, jsonify
 from engine import Engine
 from media import enrich_players, live_search, norm
 from indian import IndianCatalog
+from open_audio import recommend_open
 from rapidfuzz import fuzz
 
 ROOT = Path(__file__).resolve().parent
@@ -74,7 +75,17 @@ spotify=Spotify()
 
 def search(q, mode="auto"):
     if not q:return []
-    songs = engine.recommend(q,indian_only=(mode=="indian")) if engine else []
+    songs = engine.recommend(q,indian_only=(mode=="indian")) if engine and mode!="open" else []
+    if not songs and mode=="open":
+        songs=recommend_open(q)
+        # Reuse a known Spotify recording only when title and credited artist match.
+        if engine:
+            from engine import key
+            for s in songs:
+                ids=engine.title_index.get(key(s["name"]),[])
+                matched=[i for i in ids if engine.artist_sets[i] & {key(a) for a in s["artists"]}]
+                if len(matched)==1:
+                    s["id"]=str(engine.df.iloc[matched[0]].id)
     for song in songs:song.setdefault("source","Audio similarity")
     return enrich_players(spotify.enrich(songs)) if songs else []
 
@@ -99,7 +110,7 @@ def direct(q):
 def home():
     q=(request.values.get('search_query') or '').strip()[:160]
     mode=request.values.get('mode','auto')
-    match=engine.match_info(q,mode=="indian") if engine and q else None
+    match=engine.match_info(q,mode=="indian") if engine and q and mode!="open" else None
     return render_template('index.html',query=q,mode=mode,songs=search(q,mode),match=match,error=error,count=len(engine.df) if engine else 0,indian_count=len(indian.rows),feature_count=len(engine.features) if engine else 0)
 
 @app.get('/api/recommend')
@@ -108,12 +119,12 @@ def recommend():
     if not q or len(q)>160: return jsonify(error='Enter a song or artist (1–160 characters).'),400
     if not engine: return jsonify(error=error),503
     mode=request.args.get('mode','auto')
-    return jsonify(query=q,match=engine.match_info(q,mode=='indian'),songs=search(q,mode))
+    return jsonify(query=q,match=engine.match_info(q,mode=='indian') if mode!='open' else None,songs=search(q,mode))
 
 @app.get('/api/suggest')
 def suggest():
     q=request.args.get('q','').strip()[:160]
-    return jsonify(items=engine.suggestions(q,request.args.get('mode')=='indian') if engine else [])
+    return jsonify(items=engine.suggestions(q,request.args.get('mode')=='indian') if engine and request.args.get('mode')!='open' else [])
 
 @app.get('/api/search')
 def direct_search():

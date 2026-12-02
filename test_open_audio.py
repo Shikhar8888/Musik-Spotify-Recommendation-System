@@ -11,9 +11,11 @@ class OpenAudioTests(unittest.TestCase):
         self.assertIsNone(rank([a],[b])[0]["energy"])
         self.assertEqual(rank([a],[b],allowed_artists={"other"}),[])
     def test_match(self):
-        a={"id":"770cc467-8dde-4d22-bc4c-a42f91e","title":"Song","artist-credit":[{"name":"Artist"}]}
+        a={"id":"770cc467-8dde-4d22-bc4c-a42f91e00001","title":"Song","artist-credit":[{"name":"Artist"}]}
         self.assertEqual(choose_seeds("Song — Artist",[a])[0]["name"],"Song")
         self.assertEqual(choose_seeds("Song — Other",[a]),[])
+        self.assertEqual(choose_seeds("Song — Artist",[dict(a,id="invalid-id")]),[])
+        self.assertEqual(choose_seeds("artist:Artist",[a])[0]["mbid"],a["id"])
 
     def test_offline_match(self):
         from open_audio import local_seeds

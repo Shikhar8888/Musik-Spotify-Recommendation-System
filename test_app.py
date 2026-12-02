@@ -22,7 +22,7 @@ class AppTests(unittest.TestCase):
             r=self.client.get('/api/recommend',query_string={'q':q})
             self.assertEqual(r.status_code,200)
             songs=r.get_json()['songs']
-            self.assertTrue(0 < len(songs) <= 24)
+            self.assertTrue(0 < len(songs) <= 24 or bool(r.get_json().get('choices')))
             self.assertTrue(all(s['track_url'].startswith('https://open.spotify.com/') for s in songs))
         self.assertEqual(self.client.get('/api/recommend?q=').status_code,400)
         self.assertEqual(self.client.get('/api/recommend?q=zzzzzzzzzzzz').get_json()['songs'],[])

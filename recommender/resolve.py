@@ -36,6 +36,7 @@ def resolve(engine,q,indian=False):
             if indian and not any(engine.indian_mask[i] for i in index[label]):continue
             choices.append((score,typ,label))
     choices.sort(reverse=True)
+    if raw.startswith("artist:") and not choices:return [],set(),"none",[]
     if choices and (len(choices)==1 or choices[0][0]-choices[1][0]>=5):
         _,typ,label=choices[0]
         ids,people,kind=engine.resolve(("artist:" if typ=="artist" else "song:")+label,indian)

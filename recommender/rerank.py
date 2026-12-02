@@ -47,21 +47,23 @@ def rank(e,ids,people,profile,source,genres,popular=.5):
     valid.sort(key=lambda i:-scores[i])
     return valid,scores,gs,details,graph
 def diversify(e,ordered,scores,n=100):
-    # Strict artist and subgenre caps; never pad with duplicates.
-    seen=set();counts=Counter();genres=Counter();result=[];pool=list(ordered)
-    maximum=max(1,int(n*.4))
-    while pool and len(result)<n:
-        best=None;bestval=-1e9
-        for i in pool[:120]:
-            row=e.df.iloc[i];stem=title_stem(row["name"]);people=e.artist_sets[i]
-            genre=sorted(e.genre_sets[i])[0] if e.genre_sets[i] else "unknown"
-            if stem in seen or any(counts[a]>=2 for a in people) or (genre!="unknown" and genres[genre]>=maximum):continue
-            redundancy=max((float(e.matrix[i]@e.matrix[j]) for j in result[-12:]),default=0.)
-            value=.7*scores[i]-.3*max(0,redundancy)*.20
-            if value>bestval:best,bestval=i,value
-        if best is None:
-            # Remove infeasible prefix and continue to the next candidates.
-            pool=pool[120:];continue
-        pool.remove(best);result.append(best);seen.add(title_stem(e.names[best]));counts.update(e.artist_sets[best])
-        genre=sorted(e.genre_sets[best])[0] if e.genre_sets[best] else "unknown";genres[genre]+=1
+    # Vectorized marginal redundancy; track/artist constraints are computed once.
+    if not ordered:return []
+    ids=np.array(ordered,dtype=int)
+    stems=[title_stem(e.names[i]) for i in ids]
+    people=[e.artist_sets[i] for i in ids]
+    genres=[sorted(e.genre_sets[i])[0] if e.genre_sets[i] else "unknown" for i in ids]
+    features=e.matrix[ids]
+    base=np.array([scores[i] for i in ids])
+    redundancy=np.zeros(len(ids),dtype=np.float32)
+    available=np.ones(len(ids),dtype=bool)
+    seen=set();counts=Counter();gc=Counter();result=[]
+    while available.any() and len(result)<n:
+        # Cap each scene at 40% of the final target. Small pools can yield fewer results.
+        feasible=np.array([available[j] and stems[j] not in seen and not any(counts[a]>=2 for a in people[j]) and (genres[j]=="unknown" or gc[genres[j]]<max(1,int(n*.4))) for j in range(len(ids))])
+        if not feasible.any():break
+        value=np.where(feasible,.7*base-.06*redundancy,-np.inf)
+        j=int(np.argmax(value));result.append(int(ids[j]));available[j]=False
+        seen.add(stems[j]);counts.update(people[j]);gc[genres[j]]+=1
+        redundancy=np.maximum(redundancy,features@features[j])
     return result

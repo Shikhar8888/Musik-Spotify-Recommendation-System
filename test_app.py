@@ -10,7 +10,12 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.client.get('/health').status_code, 200)
         self.assertEqual(self.client.get('/health').get_json()['tracks'], 89740)
     def test_home(self):
-        self.assertIn(b'Musik', self.client.get('/').data)
+        response=self.client.get('/')
+        self.assertIn(b'Musik',response.data)
+        self.assertIn(b'player-dock',response.data)
+        self.assertIn(b'suggestions',response.data)
+        self.assertIn(b'style.css?v=8',response.data)
+        self.assertEqual(self.client.get('/static/app.js?v=8').status_code,200)
     @patch('app.enrich_players', side_effect=lambda songs:songs)
     def test_queries(self, mocked):
         for q in ['The Weeknd','Taylor Swift','Blinding Lights','Gen Hoshino']:

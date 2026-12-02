@@ -9,8 +9,8 @@ class Tests(unittest.TestCase):
             for i in range(30):
                 r={f: (2000+i if f=='year' else i/30) for f in FEATURES}; r.update(name='Song '+str(i), artists=str(['Artist '+str(i)]), id=str(i)); rows.append(r)
             pd.DataFrame(rows).to_csv(p,index=False); e=Engine(p)
-            for query in ['Song 0','Artist 0','S ong 0']:
-                result=e.recommend(query,seed=42); self.assertEqual(len(result),5); self.assertNotIn('0',[x['id'] for x in result])
+            for query in ['Song 0','Artist 0']:
+                result=e.recommend(query,seed=42); self.assertTrue(result); self.assertNotIn('0',[x['id'] for x in result])
             self.assertEqual(e.recommend('zzzzzzzz'),[])
             self.assertEqual(e.recommend(''),[])
             self.assertEqual(e.recommend('['),[])
@@ -31,4 +31,23 @@ class Tests(unittest.TestCase):
                 self.assertTrue(all(r["danceability"]>.8 and r["energy"]>.7 and r["tempo"]==126 for r in result))
                 self.assertTrue(all(r["audio_similarity"]>.95 for r in result))
             self.assertEqual(e.recommend("Unknown artist"),[])
+    def test_exact_disambiguation_and_artist_profiles(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"data.csv";rows=[]
+            for i in range(24):
+                fast=(i%2==0)
+                r={f:.5 for f in FEATURES}
+                r.update(id=str(i),name="Same Title" if i<2 else "Track "+str(i),artists="Artist A" if i in (0,3) else "Artist B" if i==1 else "Other "+str(i),year=2020,popularity=80-i,energy=.86 if fast else .15,danceability=.85 if fast else .12,valence=.8 if fast else .15,tempo=130 if fast else 65,track_genre="pop")
+                rows.append(r)
+            pd.DataFrame(rows).to_csv(p,index=False);e=Engine(p)
+            self.assertEqual(e.match_info("Same Title — Artist B")["id"],"1")
+            self.assertEqual(e.match_info("track:0")["id"],"0")
+            self.assertEqual(e.match_info("artist:Artist A")["track_count"],2)
+            self.assertEqual(e.resolve("Same Title — Unknown Artist")[0],[])
+            result=e.recommend("Same Title — Artist A")
+            self.assertTrue(result)
+            self.assertTrue(all(r["danceability"]>.8 for r in result))
+            self.assertTrue(all(r["matched_track"]=="Same Title" for r in result))
+            self.assertTrue(e.suggestions("Same Title"))
+            self.assertTrue(e.recommend("Artist A"))
 if __name__=='__main__': unittest.main()

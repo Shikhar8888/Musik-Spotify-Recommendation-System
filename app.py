@@ -99,14 +99,21 @@ def direct(q):
 def home():
     q=(request.values.get('search_query') or '').strip()[:160]
     mode=request.values.get('mode','auto')
-    return render_template('index.html',query=q,mode=mode,songs=search(q,mode),error=error,count=len(engine.df) if engine else 0,indian_count=len(indian.rows),feature_count=len(engine.features) if engine else 0)
+    match=engine.match_info(q,mode=="indian") if engine and q else None
+    return render_template('index.html',query=q,mode=mode,songs=search(q,mode),match=match,error=error,count=len(engine.df) if engine else 0,indian_count=len(indian.rows),feature_count=len(engine.features) if engine else 0)
 
 @app.get('/api/recommend')
 def recommend():
     q=request.args.get('q','').strip()
     if not q or len(q)>160: return jsonify(error='Enter a song or artist (1–160 characters).'),400
     if not engine: return jsonify(error=error),503
-    return jsonify(query=q,songs=search(q,request.args.get('mode','auto')))
+    mode=request.args.get('mode','auto')
+    return jsonify(query=q,match=engine.match_info(q,mode=='indian'),songs=search(q,mode))
+
+@app.get('/api/suggest')
+def suggest():
+    q=request.args.get('q','').strip()[:160]
+    return jsonify(items=engine.suggestions(q,request.args.get('mode')=='indian') if engine else [])
 
 @app.get('/api/search')
 def direct_search():

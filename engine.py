@@ -111,6 +111,16 @@ class Engine:
         if not force_artist:
             ii=allowed(self.title_index.get(q,[]))
             if ii:return song_match(ii)
+        # Support title + artist and artist + title without a delimiter.
+        if not force_artist and not force_song:
+            words=q.split()
+            joined=[]
+            for cut in range(1,len(words)):
+                left,right=" ".join(words[:cut])," ".join(words[cut:])
+                for title,person in ((left,right),(right,left)):
+                    if person in self.artist_index and title in self.title_index:
+                        joined.extend(i for i in allowed(self.title_index[title]) if person in self.artist_sets[i])
+            if joined:return song_match(joined)
         # Unique prefix or a high-confidence typo. Ambiguous guesses return choices instead.
         options=[]
         if not force_song:

@@ -1,9 +1,9 @@
 const $=id=>document.getElementById(id);const q=$('query'),mode=$('mode'),form=$('search'),live=$('live-search'),results=$('live-results');
 try{document.body.classList.toggle('light',localStorage.getItem('musik-theme')==='light')}catch{}
 $('theme').addEventListener('click',()=>{const light=document.body.classList.toggle('light');try{localStorage.setItem('musik-theme',light?'light':'dark')}catch{}});
-let chosen=null;const sug=$('suggestions');let timer,controller;form.addEventListener('submit',()=>{if(chosen&&chosen.label===q.value){q.value=chosen.query;}$('submit').textContent='Discovering…';$('submit').disabled=true;document.body.classList.add('loading')});
+let chosen=q.dataset.resolvedQuery?{label:q.value,query:q.dataset.resolvedQuery}:null;const sug=$('suggestions');let timer,controller;form.addEventListener('submit',()=>{if(chosen&&chosen.label===q.value){q.value=chosen.query;}$('submit').textContent='Discovering…';$('submit').disabled=true;document.body.classList.add('loading')});
 window.addEventListener('pageshow',()=>{$('submit').disabled=false;$('submit').textContent='✧ Discover';document.body.classList.remove('loading')});
-document.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{q.value=b.dataset.query;mode.value=b.dataset.mode;q.focus()}));
+document.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{chosen=null;q.value=b.dataset.query;mode.value=b.dataset.mode;q.focus()}));
 $('refresh')?.addEventListener('click',()=>location.reload());
 function el(tag,txt,cls){const e=document.createElement(tag);if(txt)e.textContent=txt;if(cls)e.className=cls;return e}
 function imageFallback(img){const fail=()=>{if(img.isConnected)img.replaceWith(el('span','♫'))};img.addEventListener('error',fail);if(img.complete&&!img.naturalWidth)fail()}

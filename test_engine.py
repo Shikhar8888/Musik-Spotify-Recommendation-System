@@ -41,6 +41,8 @@ class Tests(unittest.TestCase):
                 rows.append(r)
             pd.DataFrame(rows).to_csv(p,index=False);e=Engine(p)
             self.assertEqual(e.match_info("Same Title — Artist B")["id"],"1")
+            self.assertEqual(e.match_info("Same Title Artist B")["id"],"1")
+            self.assertEqual(e.match_info("Artist B Same Title")["id"],"1")
             self.assertEqual(e.match_info("track:0")["id"],"0")
             self.assertEqual(e.match_info("artist:Artist A")["track_count"],2)
             self.assertEqual(e.resolve("Same Title — Unknown Artist")[0],[])

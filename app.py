@@ -22,6 +22,8 @@ except (OSError, ValueError) as exc:
     app.logger.warning('Catalog initialization failed: %s', exc)
 
 indian = IndianCatalog()
+if engine:
+    engine.mark_indian_artists(indian.artist_index.keys())
 
 class Spotify:
     def __init__(self):
@@ -72,8 +74,7 @@ spotify=Spotify()
 
 def search(q, mode="auto"):
     if not q:return []
-    songs = indian.recommend(q) if mode=="indian" else (engine.recommend(q) if engine else [])
-    if not songs and mode!="indian":songs=indian.recommend(q)
+    songs = engine.recommend(q,indian_only=(mode=="indian")) if engine else []
     for song in songs:song.setdefault("source","Audio similarity")
     return enrich_players(spotify.enrich(songs)) if songs else []
 
@@ -119,7 +120,7 @@ def direct_search():
 
 @app.get('/health')
 def health():
-    return jsonify(status='ready' if engine else 'catalog_missing',tracks=len(engine.df) if engine else 0,indian_records=len(indian.rows)),200 if engine else 503
+    return jsonify(status='ready' if engine else 'catalog_missing',tracks=len(engine.df) if engine else 0,indian_records=len(indian.rows),indian_audio_tracks=int(engine.indian_mask.sum()) if engine else 0),200 if engine else 503
 
 if __name__=='__main__':
     app.run(host='0.0.0.0',port=int(os.getenv('PORT','8000')))

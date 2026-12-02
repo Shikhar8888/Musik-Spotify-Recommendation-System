@@ -1,0 +1,21 @@
+import unittest
+from pathlib import Path
+from app import app, engine
+@unittest.skipUnless(Path(__file__).with_name("data.csv").exists(), "Catalog not downloaded")
+class AppTests(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+    def test_health(self):
+        self.assertEqual(self.client.get('/health').status_code, 200)
+        self.assertEqual(self.client.get('/health').get_json()['tracks'], 89740)
+    def test_home(self):
+        self.assertIn(b'Musik', self.client.get('/').data)
+    def test_queries(self):
+        for q in ['The Weeknd','Taylor Swift','Blinding Lights','Gen Hoshino']:
+            r=self.client.get('/api/recommend',query_string={'q':q})
+            self.assertEqual(r.status_code,200)
+            songs=r.get_json()['songs']
+            self.assertEqual(len(songs),5)
+            self.assertTrue(all(s['track_url'].startswith('https://open.spotify.com/') for s in songs))
+        self.assertEqual(self.client.get('/api/recommend?q=').status_code,400)
+        self.assertEqual(self.client.get('/api/recommend?q=zzzzzzzzzzzz').get_json()['songs'],[])
